@@ -1,0 +1,340 @@
+<!doctype html>
+<html lang="it">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Impara a leggere: Vocali & N</title>
+  <style>
+    :root{
+      --bg:#faf7ff;           /* lilla chiarissimo */
+      --card:#ffffff;
+      --accent:#8ecae6;       /* azzurro pastello */
+      --accent-2:#ffafcc;     /* rosa pastello */
+      --accent-3:#bde0fe;     /* celeste */
+      --ok:#2a9d8f;           /* verde acqua */
+      --ko:#e76f51;           /* rosso caldo */
+      --text:#2f2f2f;
+      --muted:#7a7a7a;
+      --shadow: 0 10px 30px rgba(0,0,0,.08);
+    }
+    *{box-sizing:border-box}
+    body{
+      margin:0; font-family: ui-rounded, system-ui, -apple-system, Segoe UI, Roboto, "Helvetica Neue", Arial;
+      background: radial-gradient(1200px 600px at 10% -10%, var(--accent-3), transparent),
+                  radial-gradient(1200px 600px at 110% 110%, var(--accent-2), transparent),
+                  var(--bg);
+      color:var(--text);
+      min-height:100svh; display:grid; place-items:center;
+    }
+    .app{ width:min(900px, 92vw); }
+    .card{
+      background:var(--card); border-radius:28px; padding:24px; box-shadow:var(--shadow);
+    }
+    header{display:flex; gap:16px; align-items:center; justify-content:space-between; flex-wrap:wrap}
+    .title{display:flex; align-items:center; gap:12px}
+    .logo{ width:48px; height:48px; border-radius:14px; background:linear-gradient(140deg,var(--accent), var(--accent-2)); display:grid; place-items:center; color:white; font-weight:800; box-shadow:var(--shadow)}
+    h1{font-size:1.25rem; margin:0}
+    p.subtitle{margin:0; color:var(--muted); font-size:.95rem}
+
+    .board{ display:grid; grid-template-columns:1fr; gap:20px; margin-top:20px }
+    .syllable{
+      display:grid; place-items:center; height:240px; border-radius:24px;
+      background: repeating-linear-gradient( 90deg, #fdf6ff, #fdf6ff 8px, #fff 8px, #fff 16px );
+      border: 2px dashed #eed8ff; position:relative;
+    }
+    .syllable span{ font-size:7rem; font-weight:900; letter-spacing:.06em; text-transform:uppercase; }
+
+    .controls{ display:flex; gap:12px; flex-wrap:wrap }
+    button{
+      appearance:none; border:none; cursor:pointer; border-radius:16px; padding:14px 18px; font-weight:700; font-size:1rem;
+      box-shadow:var(--shadow); transition: transform .06s ease, box-shadow .2s ease, filter .2s ease; color:#10364a
+    }
+    button:active{ transform: translateY(1px); }
+    .primary{ background:linear-gradient(135deg, var(--accent), var(--accent-3)); }
+    .secondary{ background:linear-gradient(135deg, #ffd6e9, var(--accent-2)); }
+    .ghost{ background:#f2f7ff; }
+    .danger{ background:linear-gradient(135deg, #ffd6d1, #ffb4a8); }
+
+    .status{ display:flex; align-items:center; gap:10px; font-weight:700 }
+    .badge{ padding:6px 10px; border-radius:999px; font-size:.9rem; }
+    .ok{ background: #e4fbf6; color: var(--ok); }
+    .ko{ background: #ffe9e4; color: var(--ko); }
+
+    .score{ margin-left:auto; font-weight:800 }
+
+    .hint{ color:var(--muted); font-size:.95rem }
+
+    .icon{ width:26px; height:26px; }
+
+    .footer{ color:#5f5f5f; font-size:.85rem; text-align:center; margin-top:16px }
+
+    @media (max-width:600px){
+      .syllable{ height:200px }
+      .syllable span{ font-size:5.5rem }
+    }
+  </style>
+</head>
+<body>
+  <main class="app">
+    <div class="card">
+      <header>
+        <div class="title">
+          <div class="logo">Aa</div>
+          <div>
+            <h1>Gioco di lettura – Vocali & N</h1>
+            <p class="subtitle">Leggi ad alta voce. Il computer ascolta e ti dice se va bene! 🎤✨</p>
+          </div>
+        </div>
+        <div class="status" id="statusArea">
+          <span class="badge" id="micState">Microfono inattivo</span>
+          <span class="score" id="score">Punteggio: 0</span>
+        </div>
+      </header>
+
+      <section class="board">
+        <div class="syllable" id="syllableCard" aria-live="polite">
+          <span id="current">—</span>
+        </div>
+        <div class="controls">
+          <button class="primary" id="btnNew">Nuova carta 🔄</button>
+          <button class="secondary" id="btnListen">Ascolta e verifica 🎙️</button>
+          <button class="ghost" id="btnStop" title="Ferma il microfono">Stop ⏹️</button>
+          <button class="danger" id="btnReset">Azzera punteggio ♻️</button>
+        </div>
+        <div class="hint" id="hint"></div>
+        <div class="hint" id="lastHeard"></div>
+        <div id="feedback" class="hint"></div>
+      </section>
+
+      <div class="footer">Suggerimento: parla vicino al microfono. <strong>Se apri questo file come <code>file://</code>, il browser può chiedere il permesso microfono ogni volta e talvolta non funziona.</strong> Meglio aprirlo da <code>http://localhost</code> (server locale) o pubblicarlo su HTTPS. Funziona meglio su Chrome/Edge desktop o Android.</div>
+    </div>
+  </main>
+
+  <script>
+    // ======= Set di carte (lettere/sillabe) =======
+    const CARDS = [
+      "A","E","I","O","U","N",
+      "NA","NE","NI","NO","NU",
+      "AN","EN","IN","ON","UN"
+    ];
+
+    // Pronunce accettate
+    const ACCEPTED = {
+      "A": ["a"],
+      "E": ["e","è","é"],
+      "I": ["i"],
+      "O": ["o"],
+      "U": ["u"],
+      "N": ["enne","n"],
+      "NA": ["na"],"NE": ["ne"],"NI": ["ni"],"NO": ["no"],"NU": ["nu"],
+      "AN": ["an"],"EN": ["en"],"IN": ["in"],"ON": ["on"],"UN": ["un"]
+    };
+
+    // Stato del gioco
+    let currentCard = null;
+    let score = 0;
+
+    // Riconoscimento vocale (prefissi)
+    const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+    let recognition = null;
+    let resultReceived = false;
+
+    // Elementi UI
+    const elCurrent = document.getElementById('current');
+    const elMicState = document.getElementById('micState');
+    const elScore = document.getElementById('score');
+    const elHint = document.getElementById('hint');
+    const elLast = document.getElementById('lastHeard');
+    const elFeedback = document.getElementById('feedback');
+    const btnNew = document.getElementById('btnNew');
+    const btnListen = document.getElementById('btnListen');
+    const btnStop = document.getElementById('btnStop');
+    const btnReset = document.getElementById('btnReset');
+
+    // Suoni (WebAudio) – semplici toni OK/KO
+    const audioCtx = (window.AudioContext || window.webkitAudioContext)
+      ? new (window.AudioContext || window.webkitAudioContext)() : null;
+
+    function playSuccess(){
+      if(!audioCtx) return;
+      if(audioCtx.state === 'suspended'){ audioCtx.resume().catch(()=>{}); }
+      const now = audioCtx.currentTime;
+      [[660,0],[880,0.1],[990,0.2]].forEach(([freq, off])=>{
+        const o = audioCtx.createOscillator();
+        const g = audioCtx.createGain();
+        o.type='sine'; o.frequency.value=freq; o.connect(g); g.connect(audioCtx.destination);
+        g.gain.setValueAtTime(0.0001, now+off);
+        g.gain.exponentialRampToValueAtTime(0.25, now+off+0.02);
+        g.gain.exponentialRampToValueAtTime(0.0001, now+off+0.25);
+        o.start(now+off); o.stop(now+off+0.26);
+      });
+    }
+    function playFail(){
+      if(!audioCtx) return;
+      if(audioCtx.state === 'suspended'){ audioCtx.resume().catch(()=>{}); }
+      const now = audioCtx.currentTime;
+      const o = audioCtx.createOscillator();
+      const g = audioCtx.createGain();
+      o.type='square'; o.frequency.setValueAtTime(220, now);
+      o.frequency.exponentialRampToValueAtTime(70, now+0.3);
+      o.connect(g); g.connect(audioCtx.destination);
+      g.gain.setValueAtTime(0.0001, now);
+      g.gain.exponentialRampToValueAtTime(0.3, now+0.02);
+      g.gain.exponentialRampToValueAtTime(0.0001, now+0.3);
+      o.start(now); o.stop(now+0.31);
+    }
+
+    // Effetto confetti
+    function confetti(){
+      for(let i=0;i<14;i++){
+        const s = document.createElement('div');
+        s.textContent = ['🎉','✨','🎈','💫','⭐'][Math.floor(Math.random()*5)];
+        s.style.position='fixed'; s.style.top='-20px'; s.style.left=(Math.random()*100)+'vw';
+        s.style.fontSize=(Math.random()*18+16)+'px';
+        s.style.transition='transform 1.2s ease, opacity 1.2s ease';
+        s.style.transform=`translateY(${Math.random()*90+80}vh) rotate(${Math.random()*360}deg)`;
+        s.style.opacity='0';
+        document.body.appendChild(s); requestAnimationFrame(()=>{ s.style.opacity='1'; });
+        setTimeout(()=>{ s.remove(); }, 1300);
+      }
+    }
+
+    // Helpers
+    const rand = arr => arr[Math.floor(Math.random()*arr.length)];
+    function normalize(s){
+      return (s||"")
+        .toLowerCase()
+        .normalize('NFD')
+        .replace(/[̀-ͯ]/g,'')
+        .replace(/[^a-zàèéìòóùçñ]/g,'')
+        .trim();
+    }
+
+    function pickNewCard(){
+      currentCard = rand(CARDS);
+      elCurrent.textContent = currentCard;
+      elFeedback.innerHTML = '';
+      elLast.textContent = '';
+      elHint.textContent = currentCard === 'N' ? 'Suggerimento: pronuncia "enne".' : 'Leggi ad alta voce.';
+    }
+
+    function updateMicUI(active, msg){
+      elMicState.textContent = msg || (active ? 'Microfono attivo…' : 'Microfono inattivo');
+      elMicState.className = 'badge ' + (active ? 'ok' : '');
+      btnListen.disabled = !!active;
+      btnStop.disabled = !active;
+    }
+
+    function setFeedback(ok, heard, msg){
+      if(ok){
+        elFeedback.innerHTML = `<span class="badge ok">✅ Bravo! Giusto!</span>`;
+        confetti();
+        playSuccess();
+        score++; elScore.textContent = `Punteggio: ${score}`;
+      }else{
+        elFeedback.innerHTML = `<span class="badge ko">❌ ${msg || 'Quasi! Riprova.'}</span>`;
+        playFail();
+      }
+      if(heard){ elLast.textContent = `Hai detto: “${heard}”`; }
+    }
+
+    // Richiesta permesso microfono preventiva (per stabilizzare i permessi)
+    async function ensureMicPermission(){
+      if(!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) return true;
+      try{
+        const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+        // Chiudiamo subito le tracce per non lasciare il mic aperto
+        stream.getTracks().forEach(t=>t.stop());
+        return true;
+      }catch(err){
+        console.warn('getUserMedia failed', err);
+        return false;
+      }
+    }
+
+    function startRecognition(){
+      if(!SR){
+        alert('Riconoscimento vocale non supportato su questo browser. Usa Chrome o Edge.');
+        return;
+      }
+      if(!currentCard) pickNewCard();
+      if(recognition){ try{ recognition.abort(); }catch(e){} }
+      recognition = new SR();
+      recognition.lang = 'it-IT';
+      recognition.interimResults = false;
+      recognition.maxAlternatives = 5;
+      recognition.continuous = false;
+
+      resultReceived = false;
+
+      recognition.onstart = () => updateMicUI(true);
+      recognition.onaudiostart = () => updateMicUI(true, 'Ascolto in corso…');
+      recognition.onspeechend = () => { try{ recognition.stop(); }catch(e){} };
+
+      recognition.onresult = (event) => {
+        resultReceived = true;
+        const heardVariants = [];
+        for(let i=0;i<event.results[0].length;i++){
+          heardVariants.push(event.results[0][i].transcript);
+        }
+        const heardClean = heardVariants.map(normalize);
+        const expected = (ACCEPTED[currentCard]||[]).map(normalize);
+        let ok = false;
+        for(const h of heardClean){
+          for(const exp of expected){
+            if(h === exp || h.includes(exp)) { ok = true; break; }
+          }
+          if(ok) break;
+        }
+        setFeedback(ok, heardVariants[0]);
+      };
+
+      recognition.onnomatch = () => {
+        resultReceived = true;
+        setFeedback(false, null, 'Non ho capito. Riprova più lentamente.');
+      };
+
+      recognition.onerror = (e) => {
+        console.warn('Speech error', e);
+        const type = e.error;
+        let msg = 'Errore sconosciuto.';
+        if(type === 'no-speech') msg = 'Non ho sentito nulla.';
+        else if(type === 'audio-capture') msg = 'Nessun microfono rilevato o non accessibile.';
+        else if(type === 'not-allowed') msg = 'Permesso microfono negato.';
+        setFeedback(false, null, msg);
+      };
+
+      recognition.onend = () => {
+        updateMicUI(false);
+        if(!resultReceived){
+          setFeedback(false, null, 'Non ho ricevuto nulla. Prova a parlare più vicino al microfono.');
+        }
+      };
+
+      try{ recognition.start(); }catch(e){ console.warn(e); }
+    }
+
+    async function startListening(){
+      // Evita loop di permessi su file:// suggerendo server locale
+      if(location.protocol === 'file:'){
+        elHint.innerHTML = 'Nota: stai aprendo il file da <code>file://</code>. Meglio usarlo da <code>http://localhost</code> o HTTPS per un riconoscimento più stabile.';
+      }
+      const ok = await ensureMicPermission();
+      if(!ok){
+        setFeedback(false, null, 'Devi concedere il permesso al microfono.');
+        return;
+      }
+      startRecognition();
+    }
+
+    // Event listeners
+    btnNew.addEventListener('click', pickNewCard);
+    btnListen.addEventListener('click', startListening);
+    btnStop.addEventListener('click', ()=>{ if(recognition){ try{recognition.abort();}catch(e){} } });
+    btnReset.addEventListener('click', ()=>{ score=0; elScore.textContent = 'Punteggio: 0'; elFeedback.innerHTML = ''; elLast.textContent = ''; });
+
+    // Avvio
+    pickNewCard();
+  </script>
+</body>
+</html>
